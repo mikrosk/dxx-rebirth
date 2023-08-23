@@ -172,6 +172,25 @@ static void print_commandline_help()
 #define DXX_COMMAND_LINE_HELP_SDL(V)	V
 #endif
 
+#ifdef __MINT__
+#define DXX_COMMAND_LINE_HELP_BPP(VERB)	\
+	VERB("  -16bpp                        Use 16Bpp instead of 8Bpp\n")	\
+	VERB("  -32bpp                        Use 32Bpp instead of 8Bpp\n")
+#define DXX_COMMAND_LINE_HELP_FONT(VERB)	\
+	VERB("  -hiresfont                    Use high resolution fonts\n")
+#define DXX_COMMAND_LINE_HELP_RES(VERB)	\
+	VERB("  -hiresgraphics                Use high resolution graphics\n")	\
+	VERB("  -hiresmovies                  Play high resolution movies\n")
+#else
+#define DXX_COMMAND_LINE_HELP_BPP(VERB)	\
+	VERB("  -16bpp                        Use 16Bpp instead of 32Bpp\n")
+#define DXX_COMMAND_LINE_HELP_FONT(VERB)	\
+	VERB("  -lowresfont                   Force use of low resolution fonts\n")
+#define DXX_COMMAND_LINE_HELP_RES(VERB)	\
+	VERB("  -lowresgraphics               Force use of low resolution graphics\n")	\
+	VERB("  -lowresmovies                 Play low resolution movies if available (for slow machines)\n")
+#endif
+
 #define DXX_COMMAND_LINE_HELP(VERB)	\
 	VERB("\n System Options:\n\n")	\
 	VERB("  -nonicefps                    Don't free CPU-cycles\n")	\
@@ -208,10 +227,9 @@ static void print_commandline_help()
 		VERB("  -nosdlmixer                   Disable Sound output via SDL_mixer\n")	\
 	))	\
 	VERB("\n Graphics:\n\n")	\
-	VERB("  -lowresfont                   Force use of low resolution fonts\n")	\
+	DXX_COMMAND_LINE_HELP_FONT(VERB)	\
 	DXX_COMMAND_LINE_HELP_D2(	\
-		VERB("  -lowresgraphics               Force use of low resolution graphics\n")	\
-		VERB("  -lowresmovies                 Play low resolution movies if available (for slow machines)\n")	\
+		DXX_COMMAND_LINE_HELP_RES(VERB)	\
 	)	\
 	DXX_COMMAND_LINE_HELP_OGL(	\
 		VERB("  -gl_fixedfont                 Don't scale fonts to current resolution\n")	\
@@ -266,7 +284,7 @@ static void print_commandline_help()
 	VERB("  -showmeminfo                  Show memory statistics\n")	\
 	VERB("  -nodoublebuffer               Disable Doublebuffering\n")	\
 	VERB("  -bigpig                       Use uncompressed RLE bitmaps\n")	\
-	VERB("  -16bpp                        Use 16Bpp instead of 32Bpp\n")	\
+	DXX_COMMAND_LINE_HELP_BPP(VERB)	\
 	DXX_COMMAND_LINE_HELP_OGL(	\
 		VERB("  -gl_oldtexmerge               Use old texmerge, uses more ram, but might be faster\n")	\
 		VERB("  -gl_intensity4_ok <n>         Override DbgGlIntensity4Ok (default: 1)\n")	\

@@ -37,13 +37,21 @@ using std::min;
 
 namespace dcx {
 
+#ifdef __MINT__
+static int sdl_video_flags = SDL_HWSURFACE | SDL_HWPALETTE | SDL_TRIPLEBUF;
+#else
 static int sdl_video_flags = SDL_SWSURFACE | SDL_HWPALETTE | SDL_DOUBLEBUF;
+#endif
 static SDL_Surface *screen, *canvas;
 static int gr_installed;
+// the screen is a software 8bpp surface (e.g. the chunky buffer of an Atari
+// C2P mode): draw into it directly instead of into a canvas of our own
+static bool screen_is_canvas;
 
 void gr_flip()
 {
-	SDL_BlitSurface(canvas, nullptr, screen, nullptr);
+	if (!screen_is_canvas)
+		SDL_BlitSurface(canvas, nullptr, screen, nullptr);
 	SDL_Flip(screen);
 }
 
@@ -112,18 +120,28 @@ int gr_set_mode(screen_mode mode)
 		exit(1);
 	}
 
-	canvas = SDL_CreateRGBSurface(sdl_video_flags, w, h, 8, 0, 0, 0, 0);
-	if (canvas == NULL)
-	{
-		Error("Could not create canvas surface\n");
-		exit(1);
-	}
+#ifdef __MINT__
+	screen_is_canvas = !(screen->flags & SDL_HWSURFACE) && screen->format->BitsPerPixel == 8;
+#endif
 
 	*grd_curscreen = {};
-	grd_curscreen->sdl_surface = RAII_SDL_Surface(canvas);
+	if (screen_is_canvas)
+		canvas = screen;
+	else
+	{
+		canvas = SDL_CreateRGBSurface(SDL_SWSURFACE, w, h, 8, 0, 0, 0, 0);
+		if (canvas == NULL)
+		{
+			Error("Could not create canvas surface\n");
+			exit(1);
+		}
+		grd_curscreen->sdl_surface = RAII_SDL_Surface(canvas);
+	}
 	grd_curscreen->set_screen_width_height(w, h);
 	grd_curscreen->sc_aspect = fixdiv(grd_curscreen->get_screen_width() * CGameCfg.AspectX, grd_curscreen->get_screen_height() * CGameCfg.AspectY);
 	gr_init_canvas(grd_curscreen->sc_canvas, reinterpret_cast<unsigned char *>(canvas->pixels), bm_mode::linear, w, h);
+	if (screen_is_canvas)
+		grd_curscreen->sc_canvas.cv_bitmap.bm_rowsize = screen->pitch;
 	window_update_canvases();
 	gr_set_default_canvas();
 
@@ -211,6 +229,19 @@ namespace dcx {
 // Palette functions follow.
 static int last_r=0, last_g=0, last_b=0;
 
+static void gr_set_colors(std::array<SDL_Color, 256> &colors)
+{
+	if (!screen_is_canvas)
+		SDL_SetColors(canvas, colors.data(), 0, colors.size());
+	// an 8bpp screen with the canvas palette makes the blit in gr_flip() a plain copy
+	if (screen->format->palette)
+	{
+		// SDL redraws an 8bpp shadow of a non-indexed screen on every physical palette change
+		const int which = SDL_GetVideoInfo()->vfmt->palette ? SDL_LOGPAL | SDL_PHYSPAL : SDL_LOGPAL;
+		SDL_SetPalette(screen, which, colors.data(), 0, colors.size());
+	}
+}
+
 void gr_palette_step_up( int r, int g, int b )
 {
 	palette_array_t &p = gr_palette;
@@ -238,15 +269,16 @@ void gr_palette_step_up( int r, int g, int b )
 		const auto ib = static_cast<int>(p[i].b) + b + gr_palette_gamma;
 		colors[i].b = std::clamp(ib, 0, 63) * 4;
 	}
-	SDL_SetColors(canvas, colors.data(), 0, colors.size());
+	gr_set_colors(colors);
 }
 
 void gr_palette_load( palette_array_t &pal )
 {
 	SDL_Palette *palette;
 	std::array<uint8_t, 64> gamma;
+	const bool palette_changed{pal != gr_current_pal};
 
-	if (pal != gr_current_pal)
+	if (palette_changed)
 		SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, 0, 0, 0));
 
 	copy_bound_palette(gr_current_pal, pal);
@@ -273,7 +305,13 @@ void gr_palette_load( palette_array_t &pal )
 		i++;
 	}
 
-	SDL_SetColors(canvas, colors.data(), 0, colors.size());
+	gr_set_colors(colors);
+	// a hardware palette recolours the picture on screen at once, so replace it with the black canvas
+	if (palette_changed && screen->format->palette && SDL_GetVideoInfo()->vfmt->palette)
+	{
+		SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, 0, 0, 0));
+		gr_flip();
+	}
 	reset_computed_colors();
 	gr_remap_color_fonts();
 }

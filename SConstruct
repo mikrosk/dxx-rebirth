@@ -43,6 +43,7 @@ def get_Werror_sequence(active_cxxflags: list[str], warning_flags: collections.a
 host_platform = enum.Enum('host_platform', (
 	'darwin',
 	'freebsd',
+	'freemint',
 	'haiku1',
 	'linux',
 	'openbsd',
@@ -4038,6 +4039,7 @@ class DXXCommon(LazyObjectConstructor):
 				'variable': generic_variable,
 				'arguments': (
 					('CHOST', getenv('CHOST'), 'CHOST of output'),
+					('freemint_cpu', '-m68020-60 -mtune=68060', 'CPU selection flags for FreeMiNT builds, e.g. -mcpu=5475 for ColdFire'),
 					('CXX', getenv('CXX'), 'C++ compiler command'),
 					('PKG_CONFIG', getenv('PKG_CONFIG'), 'PKG_CONFIG to run (Linux only)'),
 					('RC', getenv('RC'), 'Windows resource compiler command'),
@@ -4352,6 +4354,19 @@ class DXXCommon(LazyObjectConstructor):
 			# would provide, so there is no call to the base class method.
 			env.Append(
 				LIBS = ['network'],
+			)
+
+	# Settings to apply to FreeMiNT builds
+	class FreemintPlatformSettings(_PlatformSettings):
+		sharepath = '{prefix}/share/games/{program_target}'.format
+		@staticmethod
+		def get_platform_objects(_empty=()):
+			return _empty
+		def adjust_environment(self,program,env):
+			cpu = self.user_settings.freemint_cpu.split()
+			env.Append(
+				CXXFLAGS = [*cpu, '-mfastcall', '-fomit-frame-pointer', '-D__STDC_LIMIT_MACROS', '-Wno-error=format-truncation'],
+				LINKFLAGS = [*cpu, '-mfastcall', '-Wl,--stack,512k'],
 			)
 
 	def __init__(self,user_settings,__program_instance=itertools.count(1)):
@@ -4820,6 +4835,8 @@ class DXXCommon(LazyObjectConstructor):
 				return cls.DarwinPlatformSettings
 			case host_platform.haiku1:
 				return cls.HaikuPlatformSettings
+			case host_platform.freemint:
+				return cls.FreemintPlatformSettings
 			case host_platform.linux | host_platform.freebsd | host_platform.openbsd:
 				return cls.LinuxPlatformSettings
 			case host_platform.win32 | host_platform.win64:

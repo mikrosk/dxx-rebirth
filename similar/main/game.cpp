@@ -199,7 +199,11 @@ void reset_palette_add()
 	PaletteBlueAdd		= 0;
 }
 
+#ifdef __MINT__
+constexpr screen_mode initial_large_game_screen_mode{320, 200};
+#else
 constexpr screen_mode initial_large_game_screen_mode{1024, 768};
+#endif
 screen_mode Game_screen_mode = initial_large_game_screen_mode;
 
 #if DXX_USE_STEREOSCOPIC_RENDER
