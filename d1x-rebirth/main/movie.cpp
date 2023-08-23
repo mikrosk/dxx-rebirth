@@ -101,7 +101,13 @@ movie_play_status PlayMovie(const std::span<const char> subtitles, const char *c
 	if (CGameArg.SndDisableSdlMixer)
 		digi_close();
 
-	const auto ret{RunMovie(name, 1, must_have, !CGameArg.SndNoSound ? MVE_play_sounds::enabled : MVE_play_sounds::silent, -1, -1)};
+#if !DXX_USE_OGL && defined(__MINT__)
+	// play movies in the game's own 320x200 mode, never in 640x480
+	const int hires_flag{0};
+#else
+	const int hires_flag{1};
+#endif
+	const auto ret{RunMovie(name, hires_flag, must_have, !CGameArg.SndNoSound ? MVE_play_sounds::enabled : MVE_play_sounds::silent, -1, -1)};
 
 	// MD2211: if using SDL_Mixer, we never reinit the sound system
 	if (!CGameArg.SndNoSound

@@ -54,7 +54,7 @@ namespace dcx {
 
 namespace {
 
-#if !((defined(__APPLE__) && defined(__MACH__)) || defined(macintosh))
+#if !((defined(__APPLE__) && defined(__MACH__)) || defined(macintosh) || defined(__MINT__))
 constexpr std::size_t SOUND_BUFFER_SIZE{2048};
 #else
 constexpr std::size_t SOUND_BUFFER_SIZE{1024};
@@ -148,10 +148,18 @@ int digi_mixer_init()
 #endif
 	if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) Error("SDL audio initialisation failed: %s.", SDL_GetError());
 
-#if SDL_MAJOR_VERSION == 1
-	if (Mix_OpenAudio(digi_sample_rate, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, SOUND_BUFFER_SIZE))
+#if defined(__MINT__) && DXX_BUILD_DESCENT == 1
+	/* Mixing at 44Khz is too slow on an Atari, so use the rate of the sounds. */
+	const int requested_sample_rate{underlying_value(sound_sample_rate::_11k)};
+#elif defined(__MINT__) && DXX_BUILD_DESCENT == 2
+	const int requested_sample_rate{underlying_value(GameArg.SndDigiSampleRate)};
 #else
-	if (Mix_OpenAudioDevice(digi_sample_rate, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, SOUND_BUFFER_SIZE, NULL, 0))
+	const int requested_sample_rate{digi_sample_rate};
+#endif
+#if SDL_MAJOR_VERSION == 1
+	if (Mix_OpenAudio(requested_sample_rate, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, SOUND_BUFFER_SIZE))
+#else
+	if (Mix_OpenAudioDevice(requested_sample_rate, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, SOUND_BUFFER_SIZE, NULL, 0))
 #endif
 	{
 		//edited on 10/05/98 by Matt Mueller - should keep running, just with no sound.

@@ -160,7 +160,12 @@ static void InitGameArg()
 #endif
 #endif
 	CGameArg.DbgVerbose = CON_NORMAL;
+#ifdef __MINT__
+	CGameArg.DbgBpp = 8;
+	CGameArg.GfxSkipHiresFNT = true;
+#else
 	CGameArg.DbgBpp = 32;
+#endif
 #if DXX_USE_OGL
 	CGameArg.OglSyncMethod = OGL_SYNC_METHOD_DEFAULT;
 	CGameArg.OglSyncWait = OGL_SYNC_WAIT_DEFAULT;
@@ -189,6 +194,10 @@ static void InitGameArg()
 {
 #if DXX_BUILD_DESCENT == 2
 	GameArg.SndDigiSampleRate = sound_sample_rate::_22k;
+#ifdef __MINT__
+	GameArg.GfxSkipHiresMovie = 1;
+	GameArg.GfxSkipHiresGFX = 1;
+#endif
 #endif
 	::dcx::InitGameArg();
 }
@@ -307,13 +316,25 @@ static void ReadCmdArgs(Inilist &ini, Arglist &&Args)
 
 	// Graphics Options
 
+#ifdef __MINT__
+		else if (!d_stricmp(p, "-hiresfont"))
+			CGameArg.GfxSkipHiresFNT = false;
+#else
 		else if (!d_stricmp(p, "-lowresfont"))
 			CGameArg.GfxSkipHiresFNT = true;
+#endif
 #if DXX_BUILD_DESCENT == 2
+#ifdef __MINT__
+		else if (!d_stricmp(p, "-hiresgraphics"))
+			GameArg.GfxSkipHiresGFX	= 0;
+		else if (!d_stricmp(p, "-hiresmovies"))
+			GameArg.GfxSkipHiresMovie 		= 0;
+#else
 		else if (!d_stricmp(p, "-lowresgraphics"))
 			GameArg.GfxSkipHiresGFX	= 1;
 		else if (!d_stricmp(p, "-lowresmovies"))
 			GameArg.GfxSkipHiresMovie 		= 1;
+#endif
 #endif
 #if DXX_USE_OGL
 	// OpenGL Options
@@ -413,6 +434,10 @@ static void ReadCmdArgs(Inilist &ini, Arglist &&Args)
 			CGameArg.DbgNoCompressPigBitmap = true;
 		else if (!d_stricmp(p, "-16bpp"))
 			CGameArg.DbgBpp		= 16;
+#ifdef __MINT__
+		else if (!d_stricmp(p, "-32bpp"))
+			CGameArg.DbgBpp		= 32;
+#endif
 
 #if DXX_USE_OGL
 		else if (!d_stricmp(p, "-gl_oldtexmerge"))

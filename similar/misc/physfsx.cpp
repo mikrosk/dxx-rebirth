@@ -33,7 +33,10 @@
 #include "partial_range.h"
 
 #ifndef DXX_ENABLE_ENVIRONMENT_VARIABLE_DXX_REBIRTH_HOME
-#if defined(__unix__)
+/* mintlib defines __unix__, but Atari programs keep their files in their own
+ * directory.
+ */
+#if defined(__unix__) && !defined(__MINT__)
 #define DXX_ENABLE_ENVIRONMENT_VARIABLE_DXX_REBIRTH_HOME	1
 #else
 #define DXX_ENABLE_ENVIRONMENT_VARIABLE_DXX_REBIRTH_HOME	0
