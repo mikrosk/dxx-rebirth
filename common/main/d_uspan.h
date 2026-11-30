@@ -48,9 +48,14 @@ public:
 	 * span was destroyed, which would leave the span dangling.
 	 */
 	[[nodiscard]]
-	auto span(this auto &self)
+	std::span<T> span() &
 	{
-		return std::span{self.get(), self.extent};
+		return {get(), extent};
+	}
+	[[nodiscard]]
+	std::span<const T> span() const &
+	{
+		return {get(), extent};
 	}
 	std::span<const T> span() const && = delete;
 	using base_type::release;

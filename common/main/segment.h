@@ -629,10 +629,16 @@ class visited_segment_mask_t
 		maskproxy_assignable_type(unsigned, byte_type &) -> maskproxy_assignable_type<byte_type>;
 public:
 	[[nodiscard]]
-	constexpr auto operator[](this auto &self, const segnum_t segnum)
+	constexpr auto operator[](const segnum_t segnum)
 	{
 		const auto underlying_segment_number{static_cast<std::underlying_type_t<segnum_t>>(segnum)};
-		return maskproxy_assignable_type{{underlying_segment_number % divisor}, self.a[underlying_segment_number / divisor]};
+		return maskproxy_assignable_type{{underlying_segment_number % divisor}, a[underlying_segment_number / divisor]};
+	}
+	[[nodiscard]]
+	constexpr auto operator[](const segnum_t segnum) const
+	{
+		const auto underlying_segment_number{static_cast<std::underlying_type_t<segnum_t>>(segnum)};
+		return maskproxy_assignable_type{{underlying_segment_number % divisor}, a[underlying_segment_number / divisor]};
 	}
 };
 

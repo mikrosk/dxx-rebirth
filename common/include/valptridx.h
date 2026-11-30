@@ -1063,11 +1063,16 @@ public:
 	using array_base_count_type::IVPREFIX ## MCPREFIX ## PISUFFIX
 	DXX_VALPTRIDX_FOR_EACH_PPI_TYPE(DXX_VALPTRIDX_ACCESS_SUBTYPE_MEMBER_FACTORIES,,,);
 #undef DXX_VALPTRIDX_ACCESS_SUBTYPE_MEMBER_FACTORIES
-	decltype(auto) operator[](this auto &self, const index_type n)
+	decltype(auto) operator[](const index_type n)
 	{
-		return self.array_base_storage_type::operator[](n);
+		return array_base_storage_type::operator[](n);
 	}
-	void operator[](this auto &, auto) = delete;
+	decltype(auto) operator[](const index_type n) const
+	{
+		return array_base_storage_type::operator[](n);
+	}
+	void operator[](auto) = delete;
+	void operator[](auto) const = delete;
 #if DXX_HAVE_POISON_UNDEFINED
 	array_managed_type();
 #else
@@ -1107,48 +1112,68 @@ protected:
 	 *   instance of `array_base_count_type` must be safe to downcast to
 	 *   `array_managed_type`.
 	 */
+	constexpr const array_managed_type &get_array() const
+	{
+		return static_cast<const array_managed_type &>(reinterpret_cast<const array_base_count_type &>(*this));
+	}
+	array_managed_type &get_array()
+	{
+		return static_cast<array_managed_type &>(reinterpret_cast<array_base_count_type &>(*this));
+	}
 	template <typename Self>
-		constexpr auto &get_array(this Self &self)
+		static auto check_untrusted_internal(Self &self, index_type i)
 		{
-			return static_cast<propagate_const<Self, array_managed_type> &>(reinterpret_cast<propagate_const<Self, array_base_count_type> &>(self));
+			using P = Pmc<Self>;
+			if (!P::check_nothrow_index(i))
+				return guarded<P>{nullptr};
+			return guarded<P>{P{i, self.get_array(), assume_nothrow_index{}}};
 		}
 	basic_ival_member_factory() = default;
 public:
 	basic_ival_member_factory(const basic_ival_member_factory &) = delete;
 	basic_ival_member_factory &operator=(const basic_ival_member_factory &) = delete;
 	void *operator &() const = delete;
-	template <typename Self>
-		[[nodiscard]]
-		auto check_untrusted(this Self &self, index_type i)
-		{
-			using P = Pmc<Self>;
-			if (!P::check_nothrow_index(i))
-				return guarded<P>{nullptr};
-			/* The deduced type may be a derived class, but `get_array` is
-			 * protected, so it can only be called through a reference to the
-			 * base class.  Construct a base class reference with appropriate
-			 * const qualification.
-			 */
-			propagate_const<Self, basic_ival_member_factory> &base{self};
-			return guarded<P>{P{i, base.get_array(), assume_nothrow_index{}}};
-		}
-	void check_untrusted(this auto &self, auto &&i) = delete;
-	template <typename Self, typename index_type, typename P = Pmc<Self>>
+	[[nodiscard]]
+	auto check_untrusted(index_type i) const
+	{
+		return check_untrusted_internal(*this, i);
+	}
+	[[nodiscard]]
+	auto check_untrusted(index_type i)
+	{
+		return check_untrusted_internal(*this, i);
+	}
+	void check_untrusted(auto &&i) const = delete;
+	void check_untrusted(auto &&i) = delete;
+	template <typename index_type>
 		requires(
-			std::constructible_from<typename P::index_type, index_type>
+			std::constructible_from<typename Pc::index_type, index_type>
 		)
 		[[nodiscard]]
-		auto operator()(this Self &self, index_type &&i DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)
+		Pc operator()(index_type &&i DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS) const
 		{
-			propagate_const<Self, basic_ival_member_factory> &base{self};
-			return P{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type &&>(i), base.get_array()};
+			return Pc{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type &&>(i), get_array()};
 		}
-	template <typename Self, containing_type::index_type v>
+	template <typename index_type>
+		requires(
+			std::constructible_from<typename Pm::index_type, index_type>
+		)
 		[[nodiscard]]
-		auto operator()(this Self &self, const containing_type::magic_constant<v> m)
+		Pm operator()(index_type &&i DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)
 		{
-			propagate_const<Self, basic_ival_member_factory> &base{self};
-			return Pmc<Self>{m, base.get_array()};
+			return Pm{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type &&>(i), get_array()};
+		}
+	template <containing_type::index_type v>
+		[[nodiscard]]
+		Pc operator()(const containing_type::magic_constant<v> m) const
+		{
+			return Pc{m, get_array()};
+		}
+	template <containing_type::index_type v>
+		[[nodiscard]]
+		Pm operator()(const containing_type::magic_constant<v> m)
+		{
+			return Pm{m, get_array()};
 		}
 };
 
@@ -1267,8 +1292,6 @@ class valptridx<managed_type>::basic_vval_member_factory :
 	public basic_ival_member_factory<Pc, Pm>
 {
 	using base_type = basic_ival_member_factory<Pc, Pm>;
-	template <typename maybe_const>
-		using Pmc = typename base_type::template Pmc<maybe_const>;
 protected:
 	using base_type::get_array;
 	template <typename P>
@@ -1285,39 +1308,49 @@ public:
 	{
 		return get_array().size();
 	}
-	template <typename Self, typename P = Pmc<Self>>
-		[[nodiscard]]
-		auto operator()(this Self &self, const typename P::mutable_pointer_type p DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)
-		{
-			return P{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS p, self.get_array()};
-		}
+	[[nodiscard]]
+	Pc operator()(const typename Pc::mutable_pointer_type p DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS) const
+	{
+		return Pc{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS p, get_array()};
+	}
+	[[nodiscard]]
+	Pm operator()(const typename Pm::mutable_pointer_type p DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)
+	{
+		return Pm{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS p, get_array()};
+	}
 	/*
 	 * When P is a const type, require a const array, so that attempts to
 	 * provide a mutable array fail.  This provides a slightly clearer error
 	 * when trying to pass a const pointer to a mutable factory.
 	 */
-	template <typename Self, typename P = Pmc<Self>>
-		requires(std::same_as<const array_managed_type, typename P::array_managed_type>)
-		[[nodiscard]]
-		auto operator()(this Self &self, const typename P::const_pointer_type p DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS)
-		{
-			return P{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS p, self.get_array()};
-		}
-	template <typename Self>
-		[[nodiscard]]
-		auto begin(this Self &self)
-		{
-			using P = typename base_type::template propagate_const<Self, Pm, Pc>;
-			return iterator<P>{P{valptridx<managed_type>::magic_constant<index_type{}>(), self.get_array()}};
-		}
-	template <typename Self>
-		[[nodiscard]]
-		auto end(this Self &self, DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_N_DECL_VARS)
-		{
-			using P = typename base_type::template propagate_const<Self, Pm, Pc>;
-			auto &a{self.get_array()};
-			return iterator<P>{P{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type>(a.get_count()), a, allow_end_construction{}}};
-		}
+	[[nodiscard]]
+	Pc operator()(const typename Pc::const_pointer_type p DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_L_DECL_VARS) const
+		requires(std::same_as<const array_managed_type, typename Pc::array_managed_type>)
+	{
+		return Pc{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS p, get_array()};
+	}
+	[[nodiscard]]
+	iterator<Pc> begin() const
+	{
+		return iterator<Pc>{Pc{valptridx<managed_type>::magic_constant<index_type{}>(), get_array()}};
+	}
+	[[nodiscard]]
+	iterator<Pm> begin()
+	{
+		return iterator<Pm>{Pm{valptridx<managed_type>::magic_constant<index_type{}>(), get_array()}};
+	}
+	[[nodiscard]]
+	iterator<Pc> end(DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_N_DECL_VARS) const
+	{
+		auto &a{get_array()};
+		return iterator<Pc>{Pc{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type>(a.get_count()), a, allow_end_construction{}}};
+	}
+	[[nodiscard]]
+	iterator<Pm> end(DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_N_DECL_VARS)
+	{
+		auto &a{get_array()};
+		return iterator<Pm>{Pm{DXX_VALPTRIDX_REPORT_STANDARD_LEADER_COMMA_R_PASS_VARS static_cast<index_type>(a.get_count()), a, allow_end_construction{}}};
+	}
 };
 
 #define DXX_VALPTRIDX_DEFINE_FACTORY(MANAGED_TYPE, GLOBAL_FACTORY, GLOBAL_ARRAY, MEMBER_FACTORY)	\
