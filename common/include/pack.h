@@ -42,11 +42,16 @@ public:
 template <typename /* empty_base_tag */ = void>
 class prohibit_void_ptr
 {
-public:
-	// Return a proxy when the address is taken
-	[[nodiscard]]
-	constexpr auto operator&(this auto &self)
-	{
-		return exact_type{std::addressof(self)};
-	}
 };
+
+template <typename empty_base_tag>
+void prohibit_void_ptr_base_test(const prohibit_void_ptr<empty_base_tag> &);
+
+// Return a proxy when the address is taken
+template <typename T>
+requires(requires(T &t) { prohibit_void_ptr_base_test(t); })
+[[nodiscard]]
+constexpr auto operator&(T &t)
+{
+	return exact_type{std::addressof(t)};
+}

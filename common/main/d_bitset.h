@@ -22,9 +22,14 @@ public:
 	using base_type::base_type;
 	using base_type::size;
 	[[nodiscard]]
-	constexpr decltype(auto) operator[](this auto &self, E position)
+	constexpr typename base_type::reference operator[](E position)
 	{
-		return self.base_type::operator[](static_cast<std::size_t>(position));
+		return this->base_type::operator[](static_cast<std::size_t>(position));
+	}
+	[[nodiscard]]
+	constexpr bool operator[](E position) const
+	{
+		return this->base_type::operator[](static_cast<std::size_t>(position));
 	}
 	enumerated_bitset &reset()
 	{
