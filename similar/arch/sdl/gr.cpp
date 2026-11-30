@@ -272,7 +272,7 @@ void gr_palette_step_up( int r, int g, int b )
 	gr_set_colors(colors);
 }
 
-void gr_palette_load( palette_array_t &pal )
+void gr_palette_load(const palette_array_t &pal)
 {
 	SDL_Palette *palette;
 	std::array<uint8_t, 64> gamma;
