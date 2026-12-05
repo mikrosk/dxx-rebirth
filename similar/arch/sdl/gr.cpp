@@ -278,13 +278,13 @@ void gr_palette_load(const palette_array_t &pal)
 	std::array<uint8_t, 64> gamma;
 	const bool palette_changed{pal != gr_current_pal};
 
-	if (palette_changed)
-		SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, 0, 0, 0));
-
 	copy_bound_palette(gr_current_pal, pal);
 
 	if (canvas == NULL)
 		return;
+
+	if (palette_changed)
+		SDL_FillRect(canvas, NULL, SDL_MapRGB(canvas->format, 0, 0, 0));
 
 	palette = canvas->format->palette;
 
