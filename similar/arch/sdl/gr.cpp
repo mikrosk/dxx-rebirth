@@ -316,6 +316,20 @@ void gr_palette_load(const palette_array_t &pal)
 	gr_remap_color_fonts();
 }
 
+void gr_palette_set_brightness(const unsigned level, const unsigned max_level)
+{
+	if (canvas == NULL || canvas->format->palette == NULL)
+		return;
+	std::array<SDL_Color, 256> colors{};
+	range_for (const int i, xrange(256u))
+	{
+		colors[i].r = min(gr_current_pal[i].r + gr_palette_gamma, 63) * level / max_level * 4;
+		colors[i].g = min(gr_current_pal[i].g + gr_palette_gamma, 63) * level / max_level * 4;
+		colors[i].b = min(gr_current_pal[i].b + gr_palette_gamma, 63) * level / max_level * 4;
+	}
+	gr_set_colors(colors);
+}
+
 void gr_palette_read(palette_array_t &pal)
 {
 	SDL_Palette *palette;
