@@ -57,6 +57,8 @@ void gr_palette_load(const palette_array_t &pal);
 color_t gr_find_closest_color_current( int r, int g, int b );
 #if !DXX_USE_OGL
 void gr_palette_read(palette_array_t &palette);
+// show the current palette at brightness level / max_level
+void gr_palette_set_brightness(unsigned level, unsigned max_level);
 #endif
 void reset_computed_colors();
 extern ubyte gr_palette_gamma;

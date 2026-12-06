@@ -140,24 +140,40 @@ constexpr fix64 d1_title_fade_out_start{d1_title_fade_duration + d1_title_hold_d
 constexpr fix64 d1_title_black_start{d1_title_fade_out_start + d1_title_fade_duration};
 constexpr fix64 d1_title_total_duration{d1_title_black_start + d1_title_black_duration};
 
+static uint8_t d1_title_fade_level(const fix64 elapsed)
+{
+	if (elapsed < d1_title_fade_duration)
+		return static_cast<uint8_t>(elapsed * (GR_FADE_LEVELS - 1) / d1_title_fade_duration);
+	else if (elapsed < d1_title_fade_out_start)
+		return GR_FADE_LEVELS - 1;
+	else if (elapsed < d1_title_black_start)
+		return static_cast<uint8_t>((d1_title_black_start - elapsed) * (GR_FADE_LEVELS - 1) / d1_title_fade_duration);
+	else
+		return 0;
+}
+
 static void draw_d1_title_screen(title_screen &ts)
 {
+	const auto visible_fade_level{d1_title_fade_level(timer_query() - ts.presentation_start)};
+#if DXX_USE_OGL
 	show_fullscr(ts.w_canv, ts.title_bm);
-
-	const auto elapsed{timer_query() - ts.presentation_start};
-	uint8_t visible_fade_level;
-	if (elapsed < d1_title_fade_duration)
-		visible_fade_level = static_cast<uint8_t>(elapsed * (GR_FADE_LEVELS - 1) / d1_title_fade_duration);
-	else if (elapsed < d1_title_fade_out_start)
+	if (visible_fade_level == GR_FADE_LEVELS - 1)
 		return;
-	else if (elapsed < d1_title_black_start)
-		visible_fade_level = static_cast<uint8_t>((d1_title_black_start - elapsed) * (GR_FADE_LEVELS - 1) / d1_title_fade_duration);
-	else
-		visible_fade_level = 0;
-
 	gr_settransblend(ts.w_canv, gr_fade_level{visible_fade_level}, gr_blend::normal);
 	gr_rect(ts.w_canv, 0, 0, ts.w_canv.cv_bitmap.bm_w - 1, ts.w_canv.cv_bitmap.bm_h - 1, BM_XRGB(0, 0, 0));
 	gr_settransblend(ts.w_canv, GR_FADE_OFF, gr_blend::normal);
+#else
+	/* The fade table maps the colours of the game palette, not those of
+	 * the title picture, so fade the palette instead, as the original game
+	 * did.  The black transition clears the canvas, so that the next title
+	 * never shows this picture in its palette.
+	 */
+	if (visible_fade_level)
+		show_fullscr(ts.w_canv, ts.title_bm);
+	else
+		gr_clear_canvas(ts.w_canv, BM_XRGB(0, 0, 0));
+	gr_palette_set_brightness(visible_fade_level, GR_FADE_LEVELS - 1);
+#endif
 }
 #endif
 
