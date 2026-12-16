@@ -31,6 +31,12 @@
 #include "partial_range.h"
 #include <utility>
 
+/* Some controls, such as turn and pitch, can be assigned only to an axis.  To
+ * make them usable with a joystick which has no axes, its hats are treated as
+ * two axes each, instead of as four buttons.
+ */
+#define DXX_JOY_HAT_AS_AXES	(DXX_MAX_HATS_PER_JOYSTICK && DXX_MAX_AXES_PER_JOYSTICK >= 2 * DXX_MAX_HATS_PER_JOYSTICK)
+
 namespace dcx {
 
 namespace {
@@ -224,12 +230,41 @@ window_event_result joy_button_handler(const SDL_JoyButtonEvent *const jbe)
 }
 #endif
 
+#if DXX_JOY_HAT_AS_AXES
+namespace {
+
+static bool joystick_hats_are_axes(SDL_Joystick *const handle)
+{
+	return SDL_JoystickNumAxes(handle) == 0;
+}
+
+static window_event_result send_hat_axis_event(const SDL_JoyHatEvent &jhe, const unsigned axis_of_hat, const unsigned negative, const unsigned positive)
+{
+	SDL_JoyAxisEvent jae{};
+	jae.type = SDL_JOYAXISMOTION;
+	jae.which = jhe.which;
+	jae.axis = (jhe.hat * 2) + axis_of_hat;
+	jae.value = (jhe.value & positive) ? 32767 : (jhe.value & negative) ? -32767 : 0;
+	const auto result = joy_axisbutton_handler(&jae);
+	return std::max(joy_axis_handler(&jae), result);
+}
+
+}
+#endif
+
 #if DXX_MAX_HATS_PER_JOYSTICK
 window_event_result joy_hat_handler(const SDL_JoyHatEvent *const jhe)
 {
 	auto *const joystick = find_joystick(jhe->which);
 	if (!joystick)
 		return window_event_result::ignored;
+#if DXX_JOY_HAT_AS_AXES
+	if (joystick_hats_are_axes(joystick->handle().get()))
+	{
+		const auto result = send_hat_axis_event(*jhe, 0, SDL_HAT_LEFT, SDL_HAT_RIGHT);
+		return std::max(send_hat_axis_event(*jhe, 1, SDL_HAT_UP, SDL_HAT_DOWN), result);
+	}
+#endif
 	int hat = joystick->hat_map()[jhe->hat];
 	window_event_result highest_result(window_event_result::ignored);
 	//Save last state of the hat-button
@@ -398,8 +433,27 @@ void joy_init()
 		if (handle)
 		{
 #if DXX_MAX_AXES_PER_JOYSTICK
-			const auto n_axes = check_warn_joy_support_limit(SDL_JoystickNumAxes(handle), "axe", DXX_MAX_AXES_PER_JOYSTICK);
+			auto n_axes = check_warn_joy_support_limit(SDL_JoystickNumAxes(handle), "axe", DXX_MAX_AXES_PER_JOYSTICK);
+#else
+            const auto n_axes{0};
+#endif
 
+			auto n_buttons = check_warn_joy_support_limit(SDL_JoystickNumButtons(handle), "button", DXX_MAX_BUTTONS_PER_JOYSTICK);
+			auto n_hats = check_warn_joy_support_limit(SDL_JoystickNumHats(handle), "hat", DXX_MAX_HATS_PER_JOYSTICK);
+#if DXX_JOY_HAT_AS_AXES
+			if (n_hats && joystick_hats_are_axes(handle))
+			{
+				n_axes = 2 * n_hats;
+				n_hats = 0;
+				/* By default, the second button fires the secondary weapon.
+				 * If the joystick has only one button, reserve the second,
+				 * so that the default does not refer to a direction.
+				 */
+				n_buttons = std::max(n_buttons, std::min(2u, unsigned{DXX_MAX_BUTTONS_PER_JOYSTICK}));
+			}
+#endif
+
+#if DXX_MAX_AXES_PER_JOYSTICK
 			joyaxis_text.resize(joyaxis_text.size() + n_axes);
 			for (auto &&[idx, value] : enumerate(partial_range(joystick.axis_map(), n_axes), 1))
 			{
@@ -408,12 +462,7 @@ void joy_init()
 				value = joystick_n_axes++;
 				snprintf(text.data(), text.size(), "J%d A%u", i + 1, idx);
 			}
-#else
-            const auto n_axes{0};
 #endif
-
-			const auto n_buttons = check_warn_joy_support_limit(SDL_JoystickNumButtons(handle), "button", DXX_MAX_BUTTONS_PER_JOYSTICK);
-			const auto n_hats = check_warn_joy_support_limit(SDL_JoystickNumHats(handle), "hat", DXX_MAX_HATS_PER_JOYSTICK);
 
 			const auto n_virtual_buttons = n_buttons + (4 * n_hats) + (2 * n_axes);
 			joybutton_text.resize(joybutton_text.size() + n_virtual_buttons);

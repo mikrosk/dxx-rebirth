@@ -204,7 +204,7 @@ struct kc_menu : window
 	uint8_t mouse_state{0};
 	std::array<int, 3>	old_maxis;
 #if DXX_MAX_AXES_PER_JOYSTICK
-	std::array<int, JOY_MAX_AXES>	old_jaxis;
+	std::array<int, JOY_MAX_AXES>	old_jaxis{};
 #endif
 #if DXX_MAX_BUTTONS_PER_JOYSTICK || DXX_MAX_HATS_PER_JOYSTICK
 #if SDL_MAJOR_VERSION == 2
