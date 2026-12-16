@@ -467,8 +467,7 @@ window_event_result pause_window::event_handler(const d_event &event)
 
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
 		case event_type::joystick_button_down:
-			joy_translate_menu_key(event);
-			return window_event_result::handled;
+			return std::max(joy_translate_menu_key(event), window_event_result::handled);
 #endif
 
 		case event_type::key_command:
@@ -2220,7 +2219,10 @@ window_event_result ReadControls(const d_level_shared_robot_info_state &LevelSha
 		{
 			const auto &joy_settings = PlayerCfg.KeySettings.Joystick;
 			if (std::find(joy_settings.begin(), joy_settings.end(), button) == joy_settings.end())
-				joy_translate_menu_key(event);
+			{
+				if (joy_translate_menu_key(event) == window_event_result::deleted)
+					return window_event_result::deleted;
+			}
 		}
 	}
 #endif

@@ -446,17 +446,14 @@ window_event_result gc_device_removed(const SDL_ControllerDeviceEvent *const cde
 }
 
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
-bool gamecontroller_translate_menu_key(const unsigned button)
+window_event_result gamecontroller_translate_menu_key(const unsigned button)
 {
 	if (button >= gc_key_map.size())
-		return false;
+		return window_event_result::ignored;
 	auto key = gc_key_map[button];
 	if (key)
-	{
-		event_keycommand_send(key);
-		return true;
-	}
-	return false;
+		return event_keycommand_send(key);
+	return window_event_result::ignored;
 }
 #endif
 
