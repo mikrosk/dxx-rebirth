@@ -656,9 +656,11 @@ struct tmap_per_args
 extern "C" {
 [[gnu::cdecl]] void tmap_per_opaque_m68k(const tmap_per_args *);
 [[gnu::cdecl]] void tmap_per_masked_m68k(const tmap_per_args *);
+[[gnu::cdecl]] void tmap_lin_opaque_m68k(const tmap_per_args *);
+[[gnu::cdecl]] void tmap_lin_masked_m68k(const tmap_per_args *);
 }
 
-static void m68k_tmap_scanline_per()
+static void m68k_tmap_scanline(decltype(tmap_per_opaque_m68k) &opaque, decltype(tmap_per_masked_m68k) &masked)
 {
 	const int index{fx_xleft + (bytes_per_row * fx_y)};
 	const int count{std::min<int>(fx_xright - fx_xleft + 1, SWIDTH * SHEIGHT - 1 - index)};
@@ -679,9 +681,19 @@ static void m68k_tmap_scanline_per()
 		.dest = &write_buffer[index],
 	};
 	if (Transparency_on)
-		tmap_per_masked_m68k(&args);
+		masked(&args);
 	else
-		tmap_per_opaque_m68k(&args);
+		opaque(&args);
+}
+
+static void m68k_tmap_scanline_per()
+{
+	m68k_tmap_scanline(tmap_per_opaque_m68k, tmap_per_masked_m68k);
+}
+
+static void m68k_tmap_scanline_lin()
+{
+	m68k_tmap_scanline(tmap_lin_opaque_m68k, tmap_lin_masked_m68k);
 }
 #endif
 
@@ -689,6 +701,7 @@ static void m68k_tmap_scanline_per()
 //the reason I did it this way rather than having a *tmap_funcs that then points to a c_tmap or fp_tmap struct thats already filled in, is to avoid a second pointer dereference.
 void select_tmap(const std::string &type)
 {
+	cur_tmap_scanline_lin=c_tmap_scanline_lin;
 	if (type == "fp")
 	{
 		cur_tmap_scanline_per=c_fp_tmap_scanline_per;
@@ -701,6 +714,7 @@ void select_tmap(const std::string &type)
 	else if (type != "c")
 	{
 		cur_tmap_scanline_per=m68k_tmap_scanline_per;
+		cur_tmap_scanline_lin=m68k_tmap_scanline_lin;
 	}
 #endif
 	else {

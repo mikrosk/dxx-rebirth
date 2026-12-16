@@ -608,7 +608,7 @@ static void ntmap_scanline_lighted_linear(const grs_bitmap &srcb, int y, fix xle
 				fx_l = lleft;
 				dl_dx = fixmul(lright - lleft,recip_dx);
 				fx_dl_dx = dl_dx;
-				c_tmap_scanline_lin();
+				cur_tmap_scanline_lin();
 				break;
 			case 2:
 #ifdef EDITOR_TMAP
