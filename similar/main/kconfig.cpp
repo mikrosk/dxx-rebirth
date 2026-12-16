@@ -95,7 +95,7 @@ const std::array<uint8_t, 19> system_keys{{
 
 fix Cruise_speed{0};
 
-#define INFO_Y (214)
+#define INFO_Y (30)
 
 constexpr enumerated_array<uint8_t, MAX_DXX_REBIRTH_CONTROLS, dxx_kconfig_ui_kc_rebirth> DefaultKeySettingsRebirth{{{
 	0x2, 0xff, 0xff,
