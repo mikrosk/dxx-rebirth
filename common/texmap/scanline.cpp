@@ -23,6 +23,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
  *
  */
 
+#include <algorithm>
 #include <math.h>
 #include <limits.h>
 #include <stdio.h>
@@ -639,6 +640,51 @@ static void c_tmap_scanline_quad()
 	}
 }
 
+#if DXX_USE_TMAP_M68K
+/* The offsets are repeated in tmap_per_m68k.S. */
+struct tmap_per_args
+{
+	fix u, v, z;
+	fix dudx, dvdx, dzdx;
+	fix l, dldx;
+	int32_t count;
+	const color_palette_index *texture;
+	const color_palette_index *fade_table;
+	uint8_t *dest;
+};
+
+extern "C" {
+[[gnu::cdecl]] void tmap_per_opaque_m68k(const tmap_per_args *);
+[[gnu::cdecl]] void tmap_per_masked_m68k(const tmap_per_args *);
+}
+
+static void m68k_tmap_scanline_per()
+{
+	const int index{fx_xleft + (bytes_per_row * fx_y)};
+	const int count{std::min<int>(fx_xright - fx_xleft + 1, SWIDTH * SHEIGHT - 1 - index)};
+	if (count <= 0)
+		return;
+	const tmap_per_args args{
+		.u = fx_u,
+		.v = fx_v,
+		.z = fx_z,
+		.dudx = fx_du_dx,
+		.dvdx = fx_dv_dx,
+		.dzdx = fx_dz_dx,
+		.l = fx_l >> 8,
+		.dldx = fx_dl_dx / 256,
+		.count = count,
+		.texture = pixptr,
+		.fade_table = gr_fade_table.front().data(),
+		.dest = &write_buffer[index],
+	};
+	if (Transparency_on)
+		tmap_per_masked_m68k(&args);
+	else
+		tmap_per_opaque_m68k(&args);
+}
+#endif
+
 //runtime selection of optimized tmappers.  12/07/99  Matthew Mueller
 //the reason I did it this way rather than having a *tmap_funcs that then points to a c_tmap or fp_tmap struct thats already filled in, is to avoid a second pointer dereference.
 void select_tmap(const std::string &type)
@@ -651,6 +697,12 @@ void select_tmap(const std::string &type)
 	{
 		cur_tmap_scanline_per=c_tmap_scanline_quad;
 	}
+#if DXX_USE_TMAP_M68K
+	else if (type != "c")
+	{
+		cur_tmap_scanline_per=m68k_tmap_scanline_per;
+	}
+#endif
 	else {
 		cur_tmap_scanline_per=c_tmap_scanline_per;
 	}

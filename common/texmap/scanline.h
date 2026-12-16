@@ -30,6 +30,16 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "dxxsconf.h"
 
 #if !DXX_USE_OGL
+#if defined(__m68k__) && !defined(__mcoldfire__) && defined(__HAVE_68881__)
+#define DXX_USE_TMAP_M68K	1
+#define DXX_TMAP_DEFAULT	"m68k"
+#define DXX_TMAP_AVAILABLE	"m68k, c, fp, quad"
+#else
+#define DXX_USE_TMAP_M68K	0
+#define DXX_TMAP_DEFAULT	"c"
+#define DXX_TMAP_AVAILABLE	"c, fp, quad"
+#endif
+
 namespace dcx {
 extern void c_tmap_scanline_lin();
 extern void c_tmap_scanline_lin_nolight();

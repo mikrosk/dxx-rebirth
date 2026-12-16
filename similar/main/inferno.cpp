@@ -294,7 +294,7 @@ static void print_commandline_help()
 		VERB("  -gl_gettexlevelparam_ok <n>   Override DbgGlGetTexLevelParamOk (default: 1)\n")	\
 	)	\
 	DXX_COMMAND_LINE_HELP_SDL(	\
-		VERB("  -tmap <s>                     Select texmapper <s> to use\n\t\t\t\t(default: c, available: c, fp, quad)\n")	\
+		VERB("  -tmap <s>                     Select texmapper <s> to use\n\t\t\t\t(default: " DXX_TMAP_DEFAULT ", available: " DXX_TMAP_AVAILABLE ")\n")	\
 		VERB("  -hwsurface                    Use SDL HW Surface\n")	\
 		VERB("  -asyncblit                    Use queued blits over SDL. Can speed up rendering\n")	\
 	)	\
