@@ -11,6 +11,7 @@
  *
  */
 
+#include <cmath>
 #include <cstdint>
 #include <stdlib.h>
 #include <math.h>
@@ -48,6 +49,11 @@ fix fixdiv(fix a, fix b)
 		[[unlikely]];
 		return 1;
 	}
+#if DXX_USE_FPU_FIXDIV
+	const long double quotient{static_cast<long double>(a) * 65536 / b};
+	if (std::fabs(quotient) < 0x1p31f)
+		return static_cast<fix>(quotient);
+#endif
 	return static_cast<fix>((fix64{a} * 65536) / b);
 }
 
@@ -58,6 +64,11 @@ fix fixmuldiv(fix a, fix b, fix c)
 		[[unlikely]];
 		return 1;
 	}
+#if DXX_USE_FPU_FIXDIV
+	const long double quotient{static_cast<long double>(a) * b / c};
+	if (std::fabs(quotient) < 0x1p31f)
+		return static_cast<fix>(quotient);
+#endif
 	return static_cast<fix>((fix64{a} * b) / c);
 }
 

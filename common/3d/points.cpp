@@ -11,6 +11,7 @@
  */
 
 
+#include <cmath>
 #include "3d.h"
 #include "globvars.h"
 
@@ -58,6 +59,12 @@ clipping_code g3_rotate_point(g3s_point &dest,const vms_vector &src)
  */
 std::optional<int32_t> checkmuldiv(const fix a, const fix b, const fix c)
 {
+#if DXX_USE_FPU_FIXDIV
+	const long double product{static_cast<long double>(a) * b};
+	if (std::fabs(product) >= static_cast<long double>(c) * 0x1p31f)
+		return std::nullopt;
+	return static_cast<int32_t>(product / c);
+#else
 	/* product will be negative if and only if the sign bits of the input
 	 * values require it.  Storing the result in a 64-bit value ensures that
 	 * overflow cannot occur, and so the sign bit cannot be incorrectly set as
@@ -90,6 +97,7 @@ std::optional<int32_t> checkmuldiv(const fix a, const fix b, const fix c)
 		 */
 		return static_cast<int32_t>(product / int64_t{c});
 	}
+#endif
 }
 
 g3_projected_point g3_projected_point::build(const g3_rotated_point &rp)
