@@ -96,6 +96,41 @@ static constexpr int f2ir(const fix &f)
 [[nodiscard]]
 fix64 fixmul64 (fix a, fix b);
 
+#ifdef __m68k__
+/* The 68060 and ColdFire cannot multiply two 32-bit numbers into 64 bits.
+ * Compute only the bits of the product which fit into a fix.
+ */
+[[gnu::const]]
+[[nodiscard]]
+static inline fix fixmul(const fix a, const fix b)
+{
+	const uint32_t bl = static_cast<uint16_t>(b);
+	/* Like the 64-bit division, round towards zero. */
+	const uint32_t low = static_cast<uint16_t>(a) * bl + (static_cast<uint32_t>((a ^ b) >> 31) >> 16);
+	return static_cast<uint32_t>(a) * static_cast<uint32_t>(b >> 16) + static_cast<uint32_t>(a >> 16) * bl + (low >> 16);
+}
+
+/* Sum of products, rounded down */
+class fixmul_sum
+{
+	uint32_t high{}, low{};
+public:
+	constexpr void add(const fix a, const fix b)
+	{
+		const uint32_t bl = static_cast<uint16_t>(b);
+		const uint32_t product = static_cast<uint16_t>(a) * bl;
+		high += static_cast<uint32_t>(a) * static_cast<uint32_t>(b >> 16) + static_cast<uint32_t>(a >> 16) * bl;
+		low += product;
+		if (low < product)
+			high += 0x10000;
+	}
+	[[nodiscard]]
+	constexpr fix get() const
+	{
+		return high + (low >> 16);
+	}
+};
+#else
 /* On x86/amd64 for Windows/Linux, truncating fix64->fix is free. */
 [[gnu::const]]
 [[nodiscard]]
@@ -103,6 +138,7 @@ static inline fix fixmul(fix a, fix b)
 {
 	return static_cast<fix>(fixmul64(a, b));
 }
+#endif
 
 //divide two fixes, return a fix
 [[gnu::const]]

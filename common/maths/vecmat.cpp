@@ -72,6 +72,13 @@ static constexpr fix avg_fix(fix64 a, fix64 b)
 [[nodiscard]]
 static fix vm_vec_dot3(fix x,fix y,fix z,const vms_vector &v)
 {
+#ifdef __m68k__
+	fixmul_sum p;
+	p.add(x, v.x);
+	p.add(y, v.y);
+	p.add(z, v.z);
+	return p.get();
+#else
 	/* Promote all the inputs up to 64-bit to avoid overflow. */
 	const int64_t x0{x};
 	const int64_t x1{v.x};
@@ -82,6 +89,7 @@ static fix vm_vec_dot3(fix x,fix y,fix z,const vms_vector &v)
 	const int64_t p{(x0 * x1) + (y0 * y1) + (z0 * z1)};
 	/* Convert back to fix and return. */
 	return p >> 16;
+#endif
 }
 
 //make sure a vector is reasonably sized to go into a cross product
