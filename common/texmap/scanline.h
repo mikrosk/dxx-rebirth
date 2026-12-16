@@ -50,9 +50,11 @@ struct tmap_scanline_function_table
 {
 	using per = void ();
 	per *sl_per;
+	per *sl_lin;
 };
 
 #define cur_tmap_scanline_per (tmap_scanline_functions.sl_per)
+#define cur_tmap_scanline_lin (tmap_scanline_functions.sl_lin)
 
 extern tmap_scanline_function_table tmap_scanline_functions;
 void select_tmap(const std::string &type);
