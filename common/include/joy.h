@@ -43,7 +43,8 @@ extern int apply_deadzone(int value, int deadzone);
 namespace dcx {
 
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
-bool joy_translate_menu_key(const d_event &event);
+// Returns `window_event_result::ignored` if the event was not translated, else the result of `event_keycommand_send`
+window_event_result joy_translate_menu_key(const d_event &event);
 int event_joystick_get_button(const d_event &event);
 window_event_result joy_button_handler(const SDL_JoyButtonEvent *jbe);
 #else
@@ -81,7 +82,7 @@ window_event_result gc_device_removed(const SDL_ControllerDeviceEvent *cde);
 void gamecontroller_init();
 void gamecontroller_flush();
 void gamecontroller_close();
-bool gamecontroller_translate_menu_key(unsigned button);
+window_event_result gamecontroller_translate_menu_key(unsigned button);
 
 extern int num_controllers;
 #endif

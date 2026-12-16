@@ -1640,8 +1640,8 @@ void newmenu_layout::create_structure()
 window_event_result newmenu::event_handler(const d_event &event)
 {
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
-	if (joy_translate_menu_key(event))
-		return window_event_result::handled;
+	if (const auto result = joy_translate_menu_key(event); result != window_event_result::ignored)
+		return result;
 #endif
 
 	switch (event.type)
@@ -2187,8 +2187,8 @@ window_event_result listbox::event_handler(const d_event &event)
 		return rval;		// event handled
 
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
-	if (joy_translate_menu_key(event))
-		return window_event_result::handled;
+	if (const auto result = joy_translate_menu_key(event); result != window_event_result::ignored)
+		return result;
 #endif
 
 	switch (event.type)

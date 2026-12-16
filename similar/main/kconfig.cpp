@@ -1242,8 +1242,11 @@ window_event_result kc_menu::event_handler(const d_event &event)
 		 event_joystick_get_button(event) == SDL_CONTROLLER_BUTTON_RIGHTSTICK);
 	if (!skip_translate)
 #endif
-	if (!changing && joy_translate_menu_key(event))
-		return window_event_result::handled;
+	if (!changing)
+	{
+		if (const auto result = joy_translate_menu_key(event); result != window_event_result::ignored)
+			return result;
+	}
 #endif
 
 	switch (event.type)

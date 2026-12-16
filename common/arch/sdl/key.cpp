@@ -597,11 +597,12 @@ void key_flush()
 		restore_sticky_key(keystate, key);
 }
 
-void event_keycommand_send(unsigned key) {
+window_event_result event_keycommand_send(unsigned key) {
 	/* This function is only used for synthesizing keypresses via joystick
 	 * input.
 	 */
-	event_send(d_event_keycommand{event_type::key_command, key, d_event_keycommand::source::joystick});
+	const auto result = event_send(d_event_keycommand{event_type::key_command, key, d_event_keycommand::source::joystick});
+	return result == window_event_result::deleted ? result : window_event_result::handled;
 }
 
 int event_key_get(const d_event &event)

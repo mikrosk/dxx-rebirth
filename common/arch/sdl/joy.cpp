@@ -528,23 +528,20 @@ int apply_deadzone(int value, int deadzone)
 }
 
 #if DXX_MAX_BUTTONS_PER_JOYSTICK
-bool joy_translate_menu_key(const d_event &event) {
+window_event_result joy_translate_menu_key(const d_event &event) {
 	if (event.type != event_type::joystick_button_down)
-		return false;
+		return window_event_result::ignored;
 	auto &e = static_cast<const d_event_joystickbutton &>(event);
 	if (e.button < joy_key_map.size())
 	{
 		auto key = joy_key_map[e.button];
 		if (key)
-		{
-			event_keycommand_send(key);
-			return true;
-		}
+			return event_keycommand_send(key);
 	}
 #if SDL_MAJOR_VERSION == 2
 	return gamecontroller_translate_menu_key(e.button);
 #else
-	return false;
+	return window_event_result::ignored;
 #endif
 }
 #endif
