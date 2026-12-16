@@ -4323,12 +4323,14 @@ class DXXCommon(LazyObjectConstructor):
 
 	# Settings to apply to FreeMiNT builds
 	class FreemintPlatformSettings(_PlatformSettings):
+		tools = ('g++', 'gas', 'gnulink')
 		sharepath = '{prefix}/share/games/{program_target}'.format
-		@staticmethod
-		def get_platform_objects(_empty=()):
-			return _empty
 		def adjust_environment(self,program,env):
 			cpu = self.user_settings.freemint_cpu.split()
+			env.Replace(
+				ASPPFLAGS = cpu,
+				ASPPCOM = '$CXX $ASPPFLAGS -c -o $TARGET $SOURCES',
+			)
 			env.Append(
 				CXXFLAGS = [*cpu, '-mfastcall', '-fomit-frame-pointer', '-D__STDC_LIMIT_MACROS', '-Wno-error=format-truncation'],
 				LINKFLAGS = [*cpu, '-mfastcall', '-Wl,--stack,512k'],
@@ -5127,6 +5129,11 @@ class DXXArchive(DXXCommon):
 	class DarwinPlatformSettings(DXXCommon.DarwinPlatformSettings):
 		get_platform_objects = LazyObjectConstructor.create_lazy_object_getter((
 			'common/arch/cocoa/messagebox.mm',
+		))
+
+	class FreemintPlatformSettings(DXXCommon.FreemintPlatformSettings):
+		get_platform_objects = LazyObjectConstructor.create_lazy_object_getter((
+			'common/texmap/tmap_per_m68k.S',
 		))
 
 	class LinuxPlatformSettings(DXXCommon.LinuxPlatformSettings):
