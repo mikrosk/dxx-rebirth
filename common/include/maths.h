@@ -96,6 +96,15 @@ static constexpr int f2ir(const fix &f)
 [[nodiscard]]
 fix64 fixmul64 (fix a, fix b);
 
+/* 64-bit divisions are slow library calls on m68k. The FPU of the 680x0 works
+ * with 64-bit mantissas, enough to get the same quotients up to 32 bits.
+ */
+#if defined(__m68k__) && defined(__HAVE_68881__) && !defined(__mcoldfire__)
+#define DXX_USE_FPU_FIXDIV	1
+#else
+#define DXX_USE_FPU_FIXDIV	0
+#endif
+
 #ifdef __m68k__
 /* The 68060 and ColdFire cannot multiply two 32-bit numbers into 64 bits.
  * Compute only the bits of the product which fit into a fix.
