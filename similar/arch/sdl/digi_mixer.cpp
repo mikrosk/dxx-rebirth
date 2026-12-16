@@ -72,6 +72,24 @@ constexpr int MIX_OUTPUT_CHANNELS{2};
  * straightforward.
  */
 constexpr auto digi_sample_rate{underlying_value(sound_sample_rate::_44k)};
+
+/* What the audio device was opened with, which can differ from the request. */
+struct mixer_output_spec
+{
+	int frequency{digi_sample_rate};
+	uint16_t format{MIX_OUTPUT_FORMAT};
+	int channels{MIX_OUTPUT_CHANNELS};
+	/* The internal resamplers only produce 44Khz in the requested format. */
+	bool allows_internal_resampler() const
+	{
+		return frequency == digi_sample_rate && format == MIX_OUTPUT_FORMAT && channels == MIX_OUTPUT_CHANNELS;
+	}
+	std::size_t bytes_per_frame() const
+	{
+		return (format & 0xff) / 8 * channels;
+	}
+};
+static mixer_output_spec output_spec;
 enumerated_bitset<64, sound_channel> channels;
 
 /* channel management */
@@ -167,6 +185,8 @@ int digi_mixer_init()
 		CGameArg.SndNoSound = 1;
 		return 1;
 	}
+
+	Mix_QuerySpec(&output_spec.frequency, &output_spec.format, &output_spec.channels);
 
 	digi_mixer_max_channels = Mix_AllocateChannels(digi_mixer_max_channels);
 	channels.reset();
@@ -391,13 +411,34 @@ static auto convert_audio(const std::span<const uint8_t> input, const std::size_
 #if DXX_FEATURE_EXTERNAL_RESAMPLER_SDL_NATIVE
 namespace sdl_native {
 
-static unique_span<uint8_t> convert_audio(const sound_effect sound_idx, const std::span<const uint8_t> data, const sound_sample_rate ssfreq)
+/* SDL 1.2 only doubles or halves the rate, so step through the sound for any
+ * other ratio.
+ */
+static unique_span<uint8_t> resample(const std::span<const uint8_t> input, const unsigned from, const unsigned to)
 {
-	const int freq{underlying_value(ssfreq)};
-	SDL_AudioCVT cvt;
-	if (SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate) == -1)
+	const std::size_t result_size = uint64_t{input.size()} * to / from;
+	unique_span<uint8_t> result(result_size);
+	const uint32_t step = (uint64_t{from} << 16) / to;
+	uint64_t position{};
+	for (auto &o : result.span())
 	{
-		con_printf(CON_URGENT, "%s:%u: SDL_BuildAudioCVT failed: sound=%u dlen=%" DXX_PRI_size_type " freq=%i out_format=%i out_channels=%i out_freq=%i", __FILE__, __LINE__, sound_idx, data.size(), freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
+		o = input[position >> 16];
+		position += step;
+	}
+	return result;
+}
+
+static unique_span<uint8_t> convert_audio(const sound_effect sound_idx, const std::span<const uint8_t> original_data, const sound_sample_rate ssfreq)
+{
+	const int original_freq{underlying_value(ssfreq)};
+	const auto needs_resample{output_spec.frequency % original_freq != 0};
+	const auto resampled{needs_resample ? resample(original_data, original_freq, output_spec.frequency) : unique_span<uint8_t>{}};
+	const std::span<const uint8_t> data{needs_resample ? resampled.span() : original_data};
+	const int freq{needs_resample ? output_spec.frequency : original_freq};
+	SDL_AudioCVT cvt;
+	if (SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, freq, output_spec.format, output_spec.channels, output_spec.frequency) == -1)
+	{
+		con_printf(CON_URGENT, "%s:%u: SDL_BuildAudioCVT failed: sound=%u dlen=%" DXX_PRI_size_type " freq=%i out_format=%i out_channels=%i out_freq=%i", __FILE__, __LINE__, sound_idx, data.size(), freq, output_spec.format, output_spec.channels, output_spec.frequency);
 		return {};
 	}
 	if (cvt.len_mult < 1)
@@ -412,7 +453,7 @@ static unique_span<uint8_t> convert_audio(const sound_effect sound_idx, const st
 	memcpy(cvt.buf, data.data(), data.size());
 	if (SDL_ConvertAudio(&cvt))
 	{
-		con_printf(CON_URGENT, "%s:%u: SDL_ConvertAudio failed: sound=%u dlen=%" DXX_PRI_size_type " freq=%i out_format=%i out_channels=%i out_freq=%i", __FILE__, __LINE__, sound_idx, data.size(), freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
+		con_printf(CON_URGENT, "%s:%u: SDL_ConvertAudio failed: sound=%u dlen=%" DXX_PRI_size_type " freq=%i out_format=%i out_channels=%i out_freq=%i", __FILE__, __LINE__, sound_idx, data.size(), freq, output_spec.format, output_spec.channels, output_spec.frequency);
 		return {};
 	}
 	if (const std::size_t convertedSize = cvt.len_cvt; convertedSize < workingSize)
@@ -464,6 +505,10 @@ static void mixdigi_convert_sound(const sound_effect sound_idx, RAIIMix_Chunk &s
 		return;
 
 	digi_mixer_method method = CGameArg.SndMixerMethod;
+#if DXX_FEATURE_EXTERNAL_RESAMPLER_SDL_NATIVE
+	if (!output_spec.allows_internal_resampler())
+		method = digi_mixer_method::sdl_native;
+#endif
 	unique_span<uint8_t> cvtbuf;
 #if !DXX_FEATURE_EXTERNAL_RESAMPLER_SDL_NATIVE
 	(void)sound_idx;
@@ -578,13 +623,13 @@ sound_channel digi_mixer_start_sound(sound_effect soundnum, const fix volume, co
 	const int mix_loop = looping * -1;
 	if (looping && chunk.alen && loop_start >= 0 && loop_end > loop_start &&
 		std::cmp_less_equal(loop_end, GameSounds[soundnum].length)) {
-		const auto source_length{GameSounds[soundnum].length};
-		if (chunk.alen % source_length)
-			Error("Converted sound %u length %u is not divisible by source length %u", static_cast<unsigned>(soundnum), static_cast<unsigned>(chunk.alen), static_cast<unsigned>(source_length));
-		const auto output_per_input{chunk.alen / source_length};
+		const auto bytes_per_frame{output_spec.bytes_per_frame()};
+		const auto output_offset{[source_length{GameSounds[soundnum].length}, frames{chunk.alen / bytes_per_frame}, bytes_per_frame](const int source_offset) -> std::size_t {
+			return uint64_t{static_cast<unsigned>(source_offset)} * frames / source_length * bytes_per_frame;
+		}};
 		auto effect = std::make_unique<mixdigi_loop_effect>(mixdigi_loop_effect{
 			.sample{chunk.abuf, chunk.alen},
-			.loop{0, static_cast<std::size_t>(loop_start) * output_per_input, static_cast<std::size_t>(loop_end) * output_per_input},
+			.loop{0, output_offset(loop_start), output_offset(loop_end)},
 		});
 		if (Mix_RegisterEffect(channel, mixdigi_loop_effect_callback, mixdigi_loop_effect_done, effect.get()))
 			effect.release();
