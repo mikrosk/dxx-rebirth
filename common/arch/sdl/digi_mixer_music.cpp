@@ -290,9 +290,21 @@ int mix_play_file(const char *filename, int loop, void (*const entry_hook_finish
 			return 1;
 	}
 
-	// still nothin'? Let's open via PhysFS in case it's located inside an archive
+	// still nothin'? Let's search for it via PhysFS
 	{
-		if (RAIIPHYSFS_File filehandle{PHYSFS_openRead(filename)})
+		std::array<char, PATH_MAX> physfs_path;
+		snprintf(physfs_path.data(), physfs_path.size(), "%s", filename);
+		/* If the file is in a directory, then its real path can be opened, and
+		 * the music is streamed instead of being loaded into memory.  If the
+		 * file is in an archive, then opening the real path fails.
+		 */
+		if (std::array<char, PATH_MAX> real_path; PHYSFSX_exists_ignorecase(physfs_path.data()) && PHYSFSX_getRealPath(physfs_path.data(), real_path))
+		{
+			current_music_type = load_mus_file(real_path.data(), loop, hook_finished_track);
+			if (current_music_type != CurrentMusicType::None)
+				return 1;
+		}
+		if (RAIIPHYSFS_File filehandle{PHYSFS_openRead(physfs_path.data())})
 		{
 			const auto len{PHYSFS_fileLength(filehandle)};
 			/* Set an arbitrary cap on how large a single music file can be.
