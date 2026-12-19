@@ -14,6 +14,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <SDL_version.h>
 #include "dxxsconf.h"
 #include "dsx-ns.h"
@@ -22,7 +23,7 @@ namespace dcx {
 
 struct bim_song_info
 {
-	std::array<char, 16> filename;
+	std::string filename;
 };
 
 enum class song_number : std::size_t

@@ -214,20 +214,6 @@ static bool is_valid_song_extension(const std::ranges::subrange<std::span<char>:
 	return is_HMP;
 }
 
-template <std::size_t N>
-requires(
-	/* Compile-time check that the input string will not overflow the output
-	 * buffer.
-	 */
-	requires(bim_song_info song) {
-		requires(std::size(song.filename) >= N);
-	}
-)
-static inline void assign_builtin_song(bim_song_info &song, const char (&str)[N])
-{
-	std::ranges::copy(str, std::ranges::begin(song.filename));
-}
-
 static void add_song(deferred_physfs_pathname &pathname, const unsigned lineno, std::vector<bim_song_info> &songs, const std::ranges::subrange<std::span<char>::iterator> entry_input)
 {
 	/* Some versions of `descent.sng` are not a simple list of songs, but
@@ -249,12 +235,6 @@ static void add_song(deferred_physfs_pathname &pathname, const unsigned lineno, 
 		return actual_size > maximum_song_filename_characters_to_print ? " (truncated)" : "";
 	}};
 	const std::size_t input_size{input.size()};
-	if (const std::size_t limit{std::tuple_size<decltype(bim_song_info::filename)>::value - 1}; input_size > limit)
-	{
-		/* Drop excessively long filenames. */
-		con_printf(CON_NORMAL, "warning: song file \"%s\"/\"%s\":%u: ignoring excessively long filename; maximum allowed length is %" DXX_PRI_size_type ", but found %" DXX_PRI_size_type " (\"%.*s\"%s)", pathname.get_dirname(), pathname.physfs_virtual_path, lineno, limit, input_size, clamp_filename_characters_count(input_size), input.data(), get_filename_truncation_hint_text(input_size));
-		return;
-	}
 	auto &&reverse_input{std::ranges::views::reverse(input)};
 	if (const auto &&ri_dot{std::ranges::find(reverse_input, '.')}; ri_dot == reverse_input.end())
 	{
@@ -287,33 +267,7 @@ static void add_song(deferred_physfs_pathname &pathname, const unsigned lineno, 
 #undef DXX_ADD_SONG_EXTENSION_HINT
 		return;
 	}
-	/* The input is not a `bim_song_info`, so a direct use of
-	 * `emplace_back(input)` is not well-formed.
-	 *
-	 * Using `emplace_back(bim_song_info(...))` is well-formed, but constructs
-	 * a temporary to pass to emplace_back, which then copy-constructs the
-	 * vector element.
-	 *
-	 * Pass an instance of an object that is convertible to the element_type,
-	 * and rely on copy elision to construct the converted value directly into
-	 * the vector element.
-	 */
-	struct emplace_subrange
-	{
-		std::ranges::subrange<std::span<char>::iterator> input;
-		operator bim_song_info() const
-		{
-			/* `input` does not include a terminating null, so zero initialize
-			 * `r` before copying `input` into it.  Zeroing the entire buffer
-			 * is cheap, and avoids a lookup of the length of the input buffer.
-			 */
-			bim_song_info r{};
-			std::ranges::copy(input, std::ranges::begin(r.filename));
-			return r;
-		}
-	};
-	auto &e{songs.emplace_back(emplace_subrange{input})};
-	assert(!e.filename.back());
+	auto &e{songs.emplace_back(bim_song_info{std::string(input.begin(), input.end())})};
 	/* Check verbosity before preparing arguments, so that the dirname is not
 	 * computed if the con_printf call will not use it.
 	 */
@@ -351,28 +305,23 @@ static void songs_init()
 
 		user_configured_level_songs builtin_songs{predef};
 
-		assign_builtin_song(builtin_songs[song_number::title], "descent.hmp");
-		assign_builtin_song(builtin_songs[song_number::briefing], "briefing.hmp");
-		assign_builtin_song(builtin_songs[song_number::credits], "credits.hmp");
-		assign_builtin_song(builtin_songs[song_number::endlevel], "endlevel.hmp");	// can't find it? give a warning
-		assign_builtin_song(builtin_songs[song_number::endgame], "endgame.hmp");	// ditto
+		builtin_songs[song_number::title].filename = "descent.hmp";
+		builtin_songs[song_number::briefing].filename = "briefing.hmp";
+		builtin_songs[song_number::credits].filename = "credits.hmp";
+		builtin_songs[song_number::endlevel].filename = "endlevel.hmp";	// can't find it? give a warning
+		builtin_songs[song_number::endgame].filename = "endgame.hmp";	// ditto
 
 		for (const auto i : constant_xrange<0uz, predef - underlying_value(song_number::first_level_song)>{})
 		{
-			auto &s{builtin_songs[build_song_number_from_level_song_number(i)]};
-			const auto d{s.filename.data()};
-			const auto fs{s.filename.size()};
-			std::snprintf(d, fs, "game%02" DXX_PRI_size_type ".hmp", i + 1);
-			if (PHYSFSX_exists_ignorecase(d))
-				continue;
-			std::snprintf(d, fs, "game%" DXX_PRI_size_type ".hmp", i);
-			if (PHYSFSX_exists_ignorecase(d))
-				continue;
-			else
+			std::array<char, 16> name;
+			std::snprintf(name.data(), name.size(), "game%02" DXX_PRI_size_type ".hmp", i + 1);
+			if (!PHYSFSX_exists_ignorecase(name.data()))
 			{
-				s = {};	// music not available
-				break;
+				std::snprintf(name.data(), name.size(), "game%" DXX_PRI_size_type ".hmp", i);
+				if (!PHYSFSX_exists_ignorecase(name.data()))
+					break;	// music not available
 			}
+			builtin_songs[build_song_number_from_level_song_number(i)].filename = name.data();
 		}
 		BIMSongs = std::move(builtin_songs);
 		/* BIMSecretSongs remains unset.  There is no built-in default song
@@ -395,7 +344,7 @@ static void songs_init()
 		std::vector<bim_song_info> main_songs, secret_songs;
 		unsigned lineno{0};
 		deferred_physfs_pathname deferred_pathname{fp.filename};
-		for (PHYSFSX_gets_line_t<81> inputline; const auto result{PHYSFSX_fgets(inputline, fp)};)
+		for (PHYSFSX_gets_line_t<PATH_MAX> inputline; const auto result{PHYSFSX_fgets(inputline, fp)};)
 		{
 			++lineno;
 			if (result.empty())
@@ -412,8 +361,9 @@ static void songs_init()
 			main_songs.resize(truncated_song_count + 15);
 			for (const auto i : constant_xrange<truncated_song_count, 27uz>{})
 			{
-				auto &s = main_songs[i];
-				snprintf(std::data(s.filename), std::size(s.filename), "game%02" DXX_PRI_size_type ".hmp", i - 4);
+				std::array<char, 16> name;
+				std::snprintf(name.data(), name.size(), "game%02" DXX_PRI_size_type ".hmp", i - 4);
+				main_songs[i].filename = name.data();
 			}
 		}
 #endif
